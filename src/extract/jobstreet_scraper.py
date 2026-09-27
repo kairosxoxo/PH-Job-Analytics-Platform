@@ -21,6 +21,11 @@ class JobStreetScraper(BaseScraper):
 
         jobs = []
 
+        visited_pages = set()
+
+        max_pages = 10
+        page_number = 0
+        
         with sync_playwright() as p:
             context = p.chromium.launch_persistent_context(
                 user_data_dir="sessions/jobstreet",
@@ -50,76 +55,108 @@ class JobStreetScraper(BaseScraper):
 
             search_button.click()
 
-            job_cards = page.locator('[data-testid="job-card"]')
+            while True:
 
-            job_cards.first.wait_for()
+                page_number += 1
 
-            job_count = job_cards.count()
+                print(f"\nScraping page {page_number}...")
 
-            print(f"Jobs found: {job_count}")
+                if page_number > max_pages:
+                    print(f"\nMaximum page limit of {max_pages} reached. Stopping scraper...")
+                    break
 
-            for i in range(job_count):
+                current_url = page.url
 
-                job_card = job_cards.nth(i)
+                if current_url in visited_pages:
+                    print("\nPage already visited. Stopping scraper...")
+                    break
 
-                title = self.get_text(
-                    job_card,
-                    '[data-automation = "jobTitle"]'
-                )
+                visited_pages.add(current_url)
 
-                company = self.get_text(
-                    job_card,
-                    '[data-automation = "jobCompany"]'
-                )
+                job_cards = page.locator('[data-testid="job-card"]')
 
-                location = self.get_text(
-                    job_card,
-                    '[data-automation = "jobLocation"]'
-                )
+                job_cards.first.wait_for()
 
-                salary = self.get_text(
-                    job_card,
-                    '[data-automation = "jobSalary"]'
-                )
+                job_count = job_cards.count()
 
-                description = self.get_text(
-                    job_card,
-                    '[data-automation = "jobShortDescription"]'
-                )
+                print(f"\nJobs found on current page: {job_count}")
 
-                job_link = job_card.locator(
-                    '[data-automation="job-list-view-job-link"]'
-                )
+                for i in range(job_count):
 
-                if job_link.count() > 0:
-                    href = job_link.get_attribute("href")
+                    job_card = job_cards.nth(i)
 
-                    if href:
-                        url = "https://www.jobstreet.com.ph" + href
+                    title = self.get_text(
+                        job_card,
+                        '[data-automation="jobTitle"]'
+                    )
+
+                    company = self.get_text(
+                        job_card,
+                        '[data-automation="jobCompany"]'
+                    )
+
+                    location = self.get_text(
+                        job_card,
+                        '[data-automation="jobLocation"]'
+                    )
+
+                    salary = self.get_text(
+                        job_card,
+                        '[data-automation="jobSalary"]'
+                    )
+
+                    description = self.get_text(
+                        job_card,
+                        '[data-automation="jobShortDescription"]'
+                    )
+
+                    job_link = job_card.locator(
+                        '[data-automation="job-list-view-job-link"]'
+                    )
+
+                    if job_link.count() > 0:
+                        href = job_link.get_attribute("href")
+
+                        if href:
+                            url = "https://www.jobstreet.com.ph" + href
+                        else:
+                            url = None
+
                     else:
                         url = None
 
-                else:
-                    url = None
+                    job = {
+                        "title": title,
+                        "company": company,
+                        "location": location,
+                        "salary": salary,
+                        "description": description,
+                        "url": url
+                    }
 
-                job = {
-                    "title": title,
-                    "company": company,
-                    "location": location,
-                    "salary": salary,
-                    "description": description,
-                    "url": url
-                }
+                    jobs.append(job)
 
-                jobs.append(job)
+                    print(f"Job {len(jobs)}: {title} | {company}")
 
-                print(f"Job {len(jobs)}: {title} | {company}")
+                next_link = page.locator('a[rel="nofollow next"]')
 
-            print("\nTotal Jobs Extracted: ", len(jobs))
-            
-            print("\nFirst Job Extracted: ")
-            print(jobs[0])
-            
+                if next_link.count() == 0:
+                    print("\nNo more pages.")
+                    break
+
+                print("\nNext page found. Moving to next page...")
+
+                next_link.click()
+
+                page.wait_for_load_state("domcontentloaded")
+
+                job_cards = page.locator('[data-testid="job-card"]')
+
+                job_cards.first.wait_for()
+
+                print(f"New page URL: {page.url}")
+
+
             input("Press Enter to close the browser...")
 
             print(f"Searching for: {keyword}")
